@@ -35,9 +35,10 @@ class ToolCallItem:
     name: str
     arguments: str
     type: str = "function"
+    extra_content: dict[str, Any] | None = None
 
     def to_openai_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "id": self.id,
             "type": self.type,
             "function": {
@@ -45,6 +46,9 @@ class ToolCallItem:
                 "arguments": self.arguments,
             },
         }
+        if self.extra_content:
+            payload["extra_content"] = self.extra_content
+        return payload
 
 
 @dataclass
@@ -88,7 +92,7 @@ async def reassemble_sse_stream(stream: AsyncIterable[Any]) -> LLMResponse:
     """Consume an async SSE chunk stream and reassemble content, reasoning, tool_calls, and usage."""
     content_parts: list[str] = []
     reasoning_parts: list[str] = []
-    tool_builders: dict[int, dict[str, str]] = {}
+    tool_builders: dict[int, dict[str, Any]] = {}
     prompt_tokens = 0
     completion_tokens = 0
     total_tokens = 0
@@ -142,6 +146,7 @@ async def reassemble_sse_stream(stream: AsyncIterable[Any]) -> LLMResponse:
                     "type": "function",
                     "name": "",
                     "arguments": "",
+                    "extra_content": None,
                 },
             )
             tc_id = _get_attr_or_key(tc, "id")
@@ -150,6 +155,9 @@ async def reassemble_sse_stream(stream: AsyncIterable[Any]) -> LLMResponse:
             tc_type = _get_attr_or_key(tc, "type")
             if tc_type:
                 builder["type"] = str(tc_type)
+            tc_extra = _get_attr_or_key(tc, "extra_content")
+            if isinstance(tc_extra, dict) and tc_extra:
+                builder["extra_content"] = tc_extra
             fn = _get_attr_or_key(tc, "function")
             if fn is not None:
                 fn_name = _get_attr_or_key(fn, "name")
@@ -165,6 +173,7 @@ async def reassemble_sse_stream(stream: AsyncIterable[Any]) -> LLMResponse:
             name=builder["name"],
             arguments=builder["arguments"],
             type=builder["type"],
+            extra_content=builder["extra_content"],
         )
         for idx, builder in sorted(tool_builders.items())
         if builder["name"]
@@ -418,12 +427,14 @@ class AsyncLLMClient:
                     fn_name = str(_get_attr_or_key(fn, "name") or "")
                     fn_args = str(_get_attr_or_key(fn, "arguments") or "")
                     if fn_name:
+                        tc_extra = _get_attr_or_key(tc, "extra_content")
                         tool_calls.append(
                             ToolCallItem(
                                 id=str(_get_attr_or_key(tc, "id") or f"call_{idx}"),
                                 name=fn_name,
                                 arguments=fn_args,
                                 type=str(_get_attr_or_key(tc, "type") or "function"),
+                                extra_content=tc_extra if isinstance(tc_extra, dict) else None,
                             )
                         )
 

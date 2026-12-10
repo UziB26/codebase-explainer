@@ -196,3 +196,57 @@ async def test_complete_structured_performs_automatic_repair_retry() -> None:
     )
     assert result == SimpleSchema(title="Trade Flow", score=9)
     assert llm.total_tokens == 165
+
+
+async def test_tool_call_preserves_gemini_thought_signature_extra_content() -> None:
+    sig_payload = {"google": {"thought_signature": "sig_abc_123"}}
+    non_stream = {
+        "choices": [
+            {
+                "message": {
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": "call_1",
+                            "type": "function",
+                            "function": {"name": "list_directory", "arguments": "{}"},
+                            "extra_content": sig_payload,
+                        }
+                    ],
+                },
+                "finish_reason": "tool_calls",
+            }
+        ],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+    }
+    parsed = AsyncLLMClient._parse_non_stream_response(non_stream)
+    assert parsed.tool_calls[0].extra_content == sig_payload
+    assert parsed.to_assistant_message()["tool_calls"][0]["extra_content"] == sig_payload
+
+    stream_chunks = [
+        {
+            "choices": [
+                {
+                    "delta": {
+                        "tool_calls": [
+                            {
+                                "index": 0,
+                                "id": "call_2",
+                                "type": "function",
+                                "function": {"name": "list_directory", "arguments": "{}"},
+                                "extra_content": sig_payload,
+                            }
+                        ]
+                    },
+                    "finish_reason": "tool_calls",
+                }
+            ]
+        }
+    ]
+    async def _gen() -> Any:
+        for ch in stream_chunks:
+            yield ch
+
+    streamed = await reassemble_sse_stream(_gen())
+    assert streamed.tool_calls[0].extra_content == sig_payload
+    assert streamed.to_assistant_message()["tool_calls"][0]["extra_content"] == sig_payload
