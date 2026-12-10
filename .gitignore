@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+dist/
+build/
+*.egg-info/
+
+# Testing & linting
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Generated onboarding outputs
+onboarding-output/
+ARCHITECTURE_ONBOARDING.md
+ARCHITECTURE_ONBOARDING.html
+
+# IDEs & OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
